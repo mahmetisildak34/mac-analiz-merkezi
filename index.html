@@ -2792,7 +2792,7 @@ async function api(path,options={}){
   const isArchive=cleanPath.startsWith("archive/")||cleanPath.startsWith("data-center/");
   const isDataCenterB=cleanPath.startsWith("data-center/fixture-bundle");
   const isDiagnostic=cleanPath==="football/status";
-  const isTffFixtures=cleanPath==="superlig/fixtures";
+  const isTffFixtures=cleanPath==="superlig/fixtures"||cleanPath==="first-league/fixtures";
   const isPrimaryApi=!isDiagnostic&&!isArchive&&!isTffFixtures&&!isSportScore&&!cleanPath.startsWith("espn/")&&!cleanPath.startsWith("football-data/")&&!cleanPath.startsWith("fixturesdownload/");
   const primaryCooldownKey="mam_api_football_cooldown_until";
   const dailyCooldownKey="mam_api_football_daily_cooldown_until";
@@ -3775,12 +3775,43 @@ const mamFixtureTeamKeyBase=value=>{
  }
  return text.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ı/g,"i").replace(/\b(football club|fc|afc|sk|fk|as|cf|sc|club|calcio)\b/g,"").replace(/[^a-z0-9]/g,"");
 };
+// Exact legacy TFF spellings observed in the archive and verified against TFF.
+function mamRestoreTffTeamName(value){
+ const raw=String(value??"").trim();
+ if(!raw.includes("\uFFFD"))return raw;
+ const names={
+  "AMED SPORT�F FAAL�YETLER":"Amedspor",
+  "ARCA �ORUM FK":"Çorum FK",
+  "BE��KTA� A.�.":"Beşiktaş",
+  "EY�PSPOR":"Eyüpspor",
+  "FENERBAH�E A.�.":"Fenerbahçe",
+  "GALATASARAY A.�.":"Galatasaray",
+  "GAZ�ANTEP FUTBOL KUL�B� A.�.":"Gaziantep FK",
+  "GEN�LERB�RL���":"Gençlerbirliği",
+  "G�ZTEPE A.�.":"Göztepe",
+  "KASIMPA�A A.�.":"Kasımpaşa",
+  "KOCAEL�SPOR":"Kocaelispor",
+  "SAMSUNSPOR A.�.":"Samsunspor",
+  "TRABZONSPOR A.�.":"Trabzonspor",
+  "T�MOSAN KONYASPOR":"Konyaspor",
+  "�AYKUR R�ZESPOR A.�.":"Çaykur Rizespor",
+  "�STANBUL BA�AK�EH�R FK":"Başakşehir"
+ };
+ return names[raw.toLocaleUpperCase("tr-TR")]||raw;
+}
 // Sağlayıcıların doğrulanmış kulüp ad varyantları aynı fixture dedupe anahtarına bağlanır.
 const MAM_FIXTURE_TEAM_ALIASES=new Map([
  ["samsunspor",["samsunspor","samsunspor a s","samsunspor a"]],
  ["genclerbirligi",["genclerbirligi","genclerbirligi sk","genlerbirligi","genlerbrl"]],
  ["gaziantep",["gaziantep","gaziantep fk","gaziantep futbol kulubu","gazantep futbol kulb a"]],
  ["amedspor",["amedspor","amed","amed sk","amed sfk","amed sportif faaliyetler","amed sportif faaliyetler futbol kulubu","amed sportf faaliyetler","amedsportffaalyetler"]],
+ ["basaksehir",["basaksehir","istanbul basaksehir","istanbul basaksehir fk"]],
+ ["pendikspor",["pendikspor","orfa yapi pendikspor futbol"]],
+ ["igdir",["igdir","igdir fk","igdir futbol kulubu","alagoz holding igdir futbol kulubu"]],
+ ["karagumruk",["fatih karagumruk","misirlicomtr fatih karagumruk"]],
+ ["esenlererokspor",["esenler erokspor","turka esenler erokspor"]],
+ ["keciorengucu",["ankara keciorengucu","keciorengucu","kectas ankara keciorengucu"]],
+ ["kayserispor",["kayserispor","metro holding kayserispor"]],
  ["corum",["corum","corum fk","arca corum fk","corum belediyespor","corum futbol kulubu"]],
  ["rizespor",["rizespor","caykur rizespor","caykur rize"]],
  ["erzurumspor",["erzurumspor","erzurumspor fk","bb erzurumspor","erzurum bb","erzurum buyuksehir belediyespor","erzurumspor futbol kulubu"]],
@@ -3805,6 +3836,7 @@ const MAM_FIXTURE_TEAM_ALIASES=new Map([
 	 return matches.size===1?[...matches][0]:"";
 	};
 const mamFixtureTeamKey=value=>{
+ value=mamRestoreTffTeamName(value);
 	const key=mamFixtureTeamKeyBase(value);
 	const verifiedAlias=MAM_FIXTURE_TEAM_ALIASES.get(key);
 	if(verifiedAlias)return verifiedAlias;
@@ -3849,6 +3881,7 @@ function mamFixtureProviderKeys(match){
 	const sourceAliases={"API":"API_FOOTBALL","API-FOOTBALL":"API_FOOTBALL","FOOTBALL-DATA":"FOOTBALL_DATA"};
 	if(source)providers.add(sourceAliases[source]||source);
 	else if(id.startsWith("espn-"))providers.add("ESPN");
+	else if(id.startsWith("tff-"))providers.add("TFF");
 	else if(id.startsWith("sportscore-"))providers.add("SPORTSCORE");
 	else if(id.startsWith("football-data-"))providers.add("FOOTBALL_DATA");
 	else if(id.startsWith("apif-"))providers.add("API_FOOTBALL");
@@ -3947,7 +3980,12 @@ function mamMergeFixtureRows(rows){
 			}
 		}else{
    const existing=matches[index];
-   if(mamCanApplyFixtureStatus(existing,incoming)&&
+   if(String(existing.league?.id)==="203"&&String(existing.fixture?.id||"").startsWith("tff-")&&id.startsWith("espn-")){
+    // Keep the ESPN fixture ID and team IDs so the merged card can open ESPN details.
+    const preferred=mamHasCompletedScore(existing)&&!mamHasCompletedScore(incoming)
+     ?mamMergeFixtureStatus(incoming,existing):incoming;
+    matches[index]=mamMergeFixtureSources(preferred,existing);
+   }else if(mamCanApplyFixtureStatus(existing,incoming)&&
      (id.startsWith("espn-")||(!mamHasCompletedScore(existing)&&mamHasCompletedScore(incoming)))){
     matches[index]=mamMergeFixtureStatus(existing,incoming);
    }
@@ -3986,6 +4024,17 @@ async function loadMatches(){
  // Keep the currently rendered matches visible while fresh data loads.
  const fixtureCacheKey="mam_fixture_cache_v3_"+date+"_"+mode+"_"+league;
  const previousMatches=allMatches.slice();
+ const tffFirstLeague=mode!=="finished"&&(league==="all"||league==="204")
+  ?api("first-league/fixtures").then(snapshot=>
+   (Array.isArray(snapshot?.fixtures)?snapshot.fixtures:[]).filter(match=>{
+    const localDay=mamIstanbulDay(match.fixture?.date);
+    return String(match.league?.id)==="204"&&localDay>=date&&localDay<=latest;
+   })
+  ).catch(error=>{
+   console.warn("TFF 1. Lig fikstürü alınamadı.",error);
+   return [];
+  })
+  :Promise.resolve([]);
  let matches=[];
  // Show the last successful fixture snapshot immediately; refresh it in the background below.
  try{
@@ -4100,6 +4149,7 @@ async function loadMatches(){
     alternative=archivedDayRows;
     alternativeSource="D1 tarihsel/gelecek arşivi";
    }
+   if(!alternative.length)alternative=await tffFirstLeague;
    if(!alternative.length){
     // Son başarılı listeyi burada silme; dış hata yakalayıcı önbellekten geri yükleyebilir.
     throw new Error("API-Football kotası dolu. "+espnFailure+" | "+footballDataFailure+" Seçilen tarih için doğrulanmış yeni fikstür bulunamadı.");
@@ -4107,7 +4157,8 @@ async function loadMatches(){
    matches=alternative;
    source=alternativeSource+" (yedek kaynak)";
   }
-  if(!matches.length&&fixtureFallbackFailure)throw fixtureFallbackFailure;
+  const tffDayRows=await tffFirstLeague;
+  if(!matches.length&&!tffDayRows.length&&fixtureFallbackFailure)throw fixtureFallbackFailure;
   // API-Football sonuç döndürse bile eksik lig maçlarını ESPN ile tamamla.
   // ESPN yedeği başarısız olursa ana fikstür korunur.
   let espnSupplementCount=0;
@@ -4115,7 +4166,11 @@ async function loadMatches(){
    try{
     const espnSupplement=await loadEspn();
     if(espnSupplement.length){
-     const additions=espnSupplement.filter(match=>mamFindSameFixtureIndex(matches,match)<0);
+     const additions=espnSupplement.filter(match=>{
+      const existingIndex=mamFindSameFixtureIndex(matches,match);
+      return existingIndex<0||(String(match.league?.id)==="203"&&
+       mamHasCompletedScore(match)&&!mamHasCompletedScore(matches[existingIndex]));
+     });
      espnSupplementCount=additions.length;
      if(additions.length)matches=[...matches,...additions];
      if(espnSupplementCount)source="API-Football + ESPN fikstür tamamlayıcısı";
@@ -4135,7 +4190,7 @@ async function loadMatches(){
     }
    }catch(fdSupplementError){console.warn("Football-data.org tamamlayıcısı alınamadı; mevcut fikstür korunuyor.",fdSupplementError);}
   }
-  matches=mamMergeFixtureRows([...matches,...archivedDayRows]).sort((a,b)=>(mamFixtureInstant(a.fixture?.date)||0)-(mamFixtureInstant(b.fixture?.date)||0));
+  matches=mamMergeFixtureRows([...matches,...archivedDayRows,...tffDayRows]).sort((a,b)=>(mamFixtureInstant(a.fixture?.date)||0)-(mamFixtureInstant(b.fixture?.date)||0));
   // Herhangi bir sağlayıcıdan başarıyla alınan fikstürü kaynak bağımsız şekilde sakla.
   // Böylece API kotası dolsa veya sayfa yenilense bile son çalışan liste kaybolmaz.
   if(matches.length){
