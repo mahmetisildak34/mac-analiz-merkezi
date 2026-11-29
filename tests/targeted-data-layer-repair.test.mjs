@@ -22,7 +22,8 @@ ${source.slice(start,end)};({mamFixtureTeamKey,mamSameRealMatch,mamCanonicalHist
 });
 const statsStart=source.indexOf("function mamParseEspnTeamStatistics");
 const statsEnd=source.indexOf("const mamStatsInflight",statsStart);
-const parseStats=vm.runInNewContext(`${source.slice(statsStart,statsEnd)};mamParseEspnTeamStatistics`);
+const passMetric=source.slice(source.indexOf("function mamPassMetric("),source.indexOf("function mamPassDisplay("));
+const parseStats=vm.runInNewContext(`${passMetric}\n${source.slice(statsStart,statsEnd)};mamParseEspnTeamStatistics`);
 
 test("Maccabi Tel-Aviv ad varyantları aynı geçmiş maç kimliğinde birleşir",()=>{
   assert.equal(api.mamCanonicalHistoryTeamKey("Maccabi Tel-Aviv"),api.mamCanonicalHistoryTeamKey("M. Tel-Aviv"));
