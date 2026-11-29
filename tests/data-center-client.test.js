@@ -9,7 +9,7 @@ function bundle() {
   const analysis = (key, venue) => ({ key, payload: { historyCount: 10, history: Array.from({ length: 10 }, (_, i) => ({
     archiveRef: `archive-${key}-${i}`, kickoff: `2026-11-${String(16-i).padStart(2,"0")}T12:00:00Z`,
     competitionId: i % 2 ? "39" : "45", venue, goalsFor: i % 3, goalsAgainst: i % 2,
-    halftime: i === 0 ? { homeScore: 1, awayScore: 0, provider: "ESPN" } : null,
+    halftime: i === 0 ? { homeScore: 0, awayScore: 0, provider: "ESPN" } : null,
     statistics: i === 0 ? [{ name: "corners", value: 4, provider: "ESPN", verified: true }] : []
   })) } });
   return { fixture, analyses: {
@@ -28,7 +28,7 @@ test("prepared analysis maps verified ten-match bundles into the current Poisson
   assert.equal(result.awayHistory[0].teams.away.id, 202);
   assert.equal(result.homeHistory[0].goals.home, 0);
   assert.equal(result.awayHistory[0].goals.away, 0);
-  assert.equal(result.homeHistory[0].score.halftime.home, 1);
+  assert.equal(result.homeHistory[0].score.halftime.home, 0);
   assert.deepEqual(result.homeHistory[0].statistics[0].statistics, [{ type: "corners", value: 4 }]);
   assert.deepEqual(result.homeHistory[1].mamPreparedStats, []);
 });

@@ -293,6 +293,36 @@ test("SportScore detail identity prefers the observed route slug over an interna
  assert.equal(slug({id:"123456",url:"/football/match/al-ittihad-club-vs-pakhtakor/"}),"123456");
 });
 
+test("November 29 TFF duplicates retain ESPN identity and completed scores in either source order",()=>{
+ const merge=runInNewContext(fixtureHelpers("mamMergeFixtureRows"),{
+  mamFixtureInstant:value=>Date.parse(value),
+  ESPN_LEAGUES:{"203":{slug:"tur.1"}},
+  mamCanonicalMatchStatus:row=>row.fixture.status.short,
+  mamHasCompletedScore:row=>row.fixture.status.short==="FT"&&Number.isInteger(row.goals.home)&&Number.isInteger(row.goals.away)
+ });
+ const observed=[
+  ["13:30","ARCA �ORUM FK","KOCAEL�SPOR","Çorum FK","Kocaelispor","FT",0,1],
+  ["16:00","EY�PSPOR","�STANBUL BA�AK�EH�R FK","Eyupspor","Istanbul Basaksehir","FT",1,5],
+  ["19:00","FENERBAH�E A.�.","ERZURUMSPOR FK","Fenerbahce","Erzurum BB","NS",null,null]
+ ];
+ for(const [i,[time,tffHome,tffAway,espnHome,espnAway,status,homeScore,awayScore]] of observed.entries()){
+  const row=(id,short,home,away,goals)=>({
+   fixture:{id,date:"2026-11-29T"+time+":00+03:00",status:{short}},
+   league:{id:"203",name:id.startsWith("tff-")?"Trendyol Süper Lig":"Süper Lig"},
+   teams:{home:{name:home},away:{name:away}},goals
+  });
+  const tff=row("tff-"+i,"NS",tffHome,tffAway,{home:null,away:null});
+  const espn=row("espn-tur.1-"+i,status,espnHome,espnAway,{home:homeScore,away:awayScore});
+  for(const order of [[tff,espn],[espn,tff]]){
+   const matches=merge(order);
+   assert.equal(matches.length,1);
+   assert.equal(matches[0].fixture.id,espn.fixture.id);
+   assert.equal(matches[0].fixture.status.short,status);
+   assert.deepEqual(matches[0].goals,espn.goals);
+  }
+ }
+});
+
 test("three refreshes keep one card per event in all active competitions", () => {
  const scope = readFileSync(new URL("../active-league-scope.js", import.meta.url), "utf8");
  const context = {

@@ -16,13 +16,18 @@
     if (!payload || !expectedKey || analysis.key !== expectedKey || payload.historyCount !== 10 ||
         !Array.isArray(payload.history) || payload.history.length !== 10) return null;
     const kickoff = bundle.fixture.kickoff;
-    if (!validDate(kickoff) || !Number.isFinite(Number(providerTeamId))) return null;
-    const mapped = [];
+    if (!validDate(kickoff) || !Number.isSafeInteger(Number(providerTeamId))) return null;
+    const mapped = [], seen = new Set();
     for (const item of payload.history) {
       if (!item || !validDate(item.kickoff) || Date.parse(item.kickoff) >= Date.parse(kickoff) ||
           !validScore(item.goalsFor) || !validScore(item.goalsAgainst) || !["home", "away"].includes(item.venue)) return null;
+      const archiveRef = String(item.archiveRef ?? "").trim();
+      if (!archiveRef || seen.has(archiveRef)) return null;
+      seen.add(archiveRef);
       const ownIsHome = item.venue === "home";
-      const halftime = item.halftime && validScore(item.halftime.homeScore) && validScore(item.halftime.awayScore)
+      const halftime = item.halftime && validScore(item.halftime.homeScore) && validScore(item.halftime.awayScore) &&
+        item.halftime.homeScore <= (ownIsHome ? item.goalsFor : item.goalsAgainst) &&
+        item.halftime.awayScore <= (ownIsHome ? item.goalsAgainst : item.goalsFor)
         ? { home: item.halftime.homeScore, away: item.halftime.awayScore } : null;
       mapped.push({
         fixture: { id: item.archiveRef, date: item.kickoff, status: { short: "FT" } },

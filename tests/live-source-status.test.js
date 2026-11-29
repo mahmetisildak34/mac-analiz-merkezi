@@ -496,3 +496,37 @@ test("fallback sources reject malformed live feeds and do not invent a kickoff o
  assert.equal(parsed[0].fixture.date,"2026-11-23T17:00:00Z","explicit UTC provider field is normalized without guessing a local timezone");
  assert.equal(parsed[0].fixture.timeUnknown,false);
 });
+
+test("ESPN passing counts and percentage keep separate report units",()=>{
+ const parts=["mamPassMetric","mamPassDisplay","mamParseEspnTeamStatistics"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {parse,metric,show}=require("node:vm").runInNewContext(parts.join("\n")+
+  "\n({parse:mamParseEspnTeamStatistics,metric:mamPassMetric,show:mamPassDisplay})");
+ const result=parse({statistics:[
+  {name:"accuratePasses",displayValue:"167"},{name:"totalPasses",displayValue:"218"},
+  {name:"passPct",displayValue:"0.8"},{name:"keyPasses",displayValue:"3"}
+ ]});
+ assert.deepEqual({...result},{accuratePasses:167,totalPasses:218,passAccuracy:80});
+ assert.equal(show(metric("passPct","0.7","ESPN")),"70%");
+ assert.equal(show(metric("Passes %","1%","API-Football")),"1%");
+ assert.equal(metric("passes","0.8","ESPN"),null);
+});
+
+test("live model requires both complete stat inputs and respects extra time",()=>{
+ const parts=["mamLiveModelNumber","mamLiveModelTime","mamHasLiveModelStatistics"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {number,time,has}=require("node:vm").runInNewContext(parts.join("\n")+
+  "\n({number:mamLiveModelNumber,time:mamLiveModelTime,has:mamHasLiveModelStatistics})");
+ const full={sot:0,shots:2,possession:47,corners:0,redCards:0};
+ assert.equal(number(null),null);
+ assert.equal(number("—"),null);
+ assert.equal(number(0),0);
+ assert.equal(has(full),true);
+ assert.equal(has({...full,redCards:null}),false);
+ assert.equal(has({...full,sot:3}),false);
+ assert.equal(time(85,"2H"),5);
+ assert.equal(time(95,"ET"),25);
+ assert.equal(time(105,"BT"),15);
+ assert.equal(time(92,"2H"),null);
+ assert.equal(time(120,"ET"),null);
+});

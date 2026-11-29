@@ -37,11 +37,11 @@ test("match-level ESPN provider and decorated event IDs map to the prepared-bund
   assert.ok(helper, "the shared fixture identity mapper should be present");
   const mamPreparedAnalysisIdentity = vm.runInNewContext(`${helper}; mamPreparedAnalysisIdentity`);
   const identity = mamPreparedAnalysisIdentity({ mamSource: "espn", fixture: { id: "espn-uefa.champions-401915290" } });
-  assert.deepEqual(JSON.parse(JSON.stringify(identity)), { provider: "espn", fixtureId: "401915290" });
+  assert.deepEqual(JSON.parse(JSON.stringify(identity)), { provider: "espn", fixtureId: "espn-uefa.champions-401915290" });
   const prepared = { homeHistory: [{ prepared: "home" }], awayHistory: [{ prepared: "away" }] };
   const result = run(prepared, identity.provider, identity.fixtureId);
   await result.call();
-  assert.match(result.apiCalls[0], /provider=espn&fixtureId=401915290/);
+  assert.match(result.apiCalls[0], /provider=espn&fixtureId=espn-uefa.champions-401915290/);
   assert.ok(html.includes('mamPreparedAnalysisIdentity(m)?.provider||""'));
   assert.ok(html.includes('mamPreparedAnalysisIdentity(m)?.fixtureId||""'));
 });
