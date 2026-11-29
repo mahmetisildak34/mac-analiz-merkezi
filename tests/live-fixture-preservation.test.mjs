@@ -292,3 +292,42 @@ test("SportScore detail identity prefers the observed route slug over an interna
  assert.equal(slug({id:"123456",url:"/football/match/al-ittihad-club-vs-pakhtakor/n54qllhnlk1lqvy/"}),"n54qllhnlk1lqvy");
  assert.equal(slug({id:"123456",url:"/football/match/al-ittihad-club-vs-pakhtakor/"}),"123456");
 });
+
+test("three refreshes keep one card per event in all active competitions", () => {
+ const scope = readFileSync(new URL("../active-league-scope.js", import.meta.url), "utf8");
+ const context = {
+  mamFixtureInstant: value => Date.parse(value),
+  mamCanonicalMatchStatus: match => match.fixture.status.short,
+  mamHasCompletedScore: () => false
+ };
+ runInNewContext(scope, context);
+ const {mamMergeFixtureRows} = runInNewContext(fixtureHelpers("({mamMergeFixtureRows})"), context);
+ const competitions = Object.entries(context.MAMActiveLeagueScope.activeLeagues);
+ assert.equal(competitions.length, 16);
+ for (let day = 1; day <= 3; day++) {
+  const kickoff = `2026-12-0${day}T17:00:00Z`;
+  const rows = competitions.flatMap(([id, league]) => {
+   const row = {
+    fixture: {id: `espn-${league.slugs[0]}-${day}`, date: kickoff, status: {short: "NS"}},
+    league: {id, name: league.name},
+    teams: {home: {id: 1, name: "Gençlerbirliği"}, away: {id: 2, name: "Göztepe"}}
+   };
+   const renamed = {
+    ...row,
+    fixture: {...row.fixture, date: `2026-12-0${day}T17:30:00Z`},
+    teams: {...row.teams, home: {id: 1, name: "Genclerbirligi SK"}}
+   };
+   const alternate = {
+    ...row,
+    fixture: {...row.fixture, id: `football-data-${id}`},
+    league: {id: league.slugs[0], name: league.name},
+    teams: {home: {id: 2, name: "Genclerbirligi"}, away: {id: 1, name: "Goztepe"}}
+   };
+   return [row, renamed, alternate];
+  });
+  const merged = mamMergeFixtureRows(rows);
+  assert.equal(merged.length, competitions.length, `day ${day}`);
+  assert.equal(new Set(merged.map(row => row.league.id)).size, competitions.length);
+  assert.ok(merged.every(row => row.teams.home.name === "Gençlerbirliği" && row.teams.away.name === "Göztepe"));
+ }
+});

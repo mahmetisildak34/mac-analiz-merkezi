@@ -2612,6 +2612,7 @@ main.mam-screen-standings .mam-home-intro{display:none!important}
 <button id="loadStandings" hidden type="button" aria-hidden="true" tabindex="-1">Puan durumu</button>
 <div id="standings" hidden aria-hidden="true"></div>
 <div id="status" class="status"></div>
+<a id="mamOfflineSavedRecords" href="./mobile/product-hub.html" hidden>Cihazdaki kayıtları aç</a>
 <div id="mamApiDiagnostic" class="panel" style="margin:12px 0;padding:12px">
  <button id="mamApiDiagnosticRun" type="button" class="secondary" style="width:100%">🔎 API-Football bağlantısını test et</button>
  <div id="mamApiDiagnosticResult" role="status" aria-live="polite" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px"></div>
@@ -2747,7 +2748,7 @@ function mamDisplayLeagueName(value,country=""){
  const exact=MAM_DISPLAY_LEAGUES.get(key);if(exact)return exact;
  return raw;
 }
-function mamDisplayTeamName(value){const raw=String(value??"").trim();return MAM_DISPLAY_TEAMS.get(mamDisplayKey(raw))||mamDisplayCountryName(raw);}
+function mamDisplayTeamName(value){const raw=mamRepairUtf8Mojibake(mamRestoreTffTeamName(value)).normalize("NFC").trim();return MAM_DISPLAY_TEAMS.get(mamDisplayKey(raw))||mamDisplayCountryName(raw);}
 function mamDisplayCompetitionType(value){const key=mamDisplayKey(value);if(key==="league")return "Lig";if(key==="cup")return "Kupa";if(key==="tournament")return "Turnuva";if(key==="friendly")return "Hazırlık karşılaşması";return String(value??"").trim()||"Organizasyon";}
 const MAM_DISPLAY_STATS=new Map(Object.entries({
  "ball possession":"Topla oynama","possession":"Topla oynama","topa sahip olma":"Topla oynama","total shots":"Toplam şut","shots":"Toplam şut","shots on target":"İsabetli şut","shots on goal":"İsabetli şut","shots off target":"İsabetsiz şut","shots off goal":"İsabetsiz şut","blocked shots":"Engellenen şut","corner kicks":"Korner","corners":"Korner","fouls":"Faul","fouls committed":"Yapılan faul","fouls suffered":"Kazanılan faul","offsides":"Ofsayt","offside":"Ofsayt","yellow cards":"Sarı kart","yellow card":"Sarı kart","red cards":"Kırmızı kart","red card":"Kırmızı kart","goalkeeper saves":"Kurtarış","saves":"Kurtarış","total passes":"Toplam pas","passes":"Pas","passes accurate":"İsabetli pas","accurate passes":"İsabetli pas","pass accuracy":"Pas isabeti","xg":"Gerçek xG","expected goals":"Gerçek xG","gercek xg":"Gerçek xG","goals":"Gol","assists":"Asist","minutes played":"Oynadığı dakika","rating":"Oyuncu puanı","tackles":"Müdahale","total tackles":"Müdahale","interceptions":"Araya girme","clearances":"Uzaklaştırma","shots inside box":"Ceza sahası içinden şut","shots outside box":"Ceza sahası dışından şut","hit woodwork":"Direkten dönen şut","big chances":"Net gol fırsatı","big chances missed":"Kaçan net gol fırsatı","key passes":"Kilit pas","crosses":"Orta","dribbles":"Dripling","successful dribbles":"Başarılı dripling","duels won":"Kazanılan ikili mücadele","aerial duels":"Hava topu mücadelesi","dispossessed":"Top kaybı","touches":"Topla buluşma","penalties":"Penaltı","penalty scored":"Penaltı golü","isabetli sut":"İsabetli şut","isabetsiz sut":"İsabetsiz şut","toplam sut":"Toplam şut","sari kart":"Sarı kart","kirmizi kart":"Kırmızı kart","yapilan faul":"Yapılan faul","kazanilan faul":"Kazanılan faul"
@@ -3779,6 +3780,30 @@ const mamFixtureTeamKeyBase=value=>{
  }
  return text.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ı/g,"i").replace(/\b(football club|fc|afc|sk|fk|as|cf|sc|club|calcio)\b/g,"").replace(/[^a-z0-9]/g,"");
 };
+// Exact legacy TFF spellings observed in the archive and verified against TFF.
+function mamRestoreTffTeamName(value){
+ const raw=String(value??"").trim();
+ if(!raw.includes("\uFFFD"))return raw;
+ const names={
+  "AMED SPORT�F FAAL�YETLER":"Amedspor",
+  "ARCA �ORUM FK":"Çorum FK",
+  "BE��KTA� A.�.":"Beşiktaş",
+  "EY�PSPOR":"Eyüpspor",
+  "FENERBAH�E A.�.":"Fenerbahçe",
+  "GALATASARAY A.�.":"Galatasaray",
+  "GAZ�ANTEP FUTBOL KUL�B� A.�.":"Gaziantep FK",
+  "GEN�LERB�RL���":"Gençlerbirliği",
+  "G�ZTEPE A.�.":"Göztepe",
+  "KASIMPA�A A.�.":"Kasımpaşa",
+  "KOCAEL�SPOR":"Kocaelispor",
+  "SAMSUNSPOR A.�.":"Samsunspor",
+  "TRABZONSPOR A.�.":"Trabzonspor",
+  "T�MOSAN KONYASPOR":"Konyaspor",
+  "�AYKUR R�ZESPOR A.�.":"Çaykur Rizespor",
+  "�STANBUL BA�AK�EH�R FK":"Başakşehir"
+ };
+ return names[raw.toLocaleUpperCase("tr-TR")]||raw;
+}
 // Sağlayıcıların doğrulanmış kulüp ad varyantları aynı fixture dedupe anahtarına bağlanır.
 const MAM_FIXTURE_TEAM_ALIASES=new Map([
  ["samsunspor",["samsunspor","samsunspor a s","samsunspor a"]],
@@ -3809,6 +3834,7 @@ const MAM_FIXTURE_TEAM_ALIASES=new Map([
 	 return matches.size===1?[...matches][0]:"";
 	};
 const mamFixtureTeamKey=value=>{
+	value=mamRestoreTffTeamName(value);
 	const key=mamFixtureTeamKeyBase(value);
 	const verifiedAlias=MAM_FIXTURE_TEAM_ALIASES.get(key);
 	if(verifiedAlias)return verifiedAlias;
@@ -3848,7 +3874,7 @@ function mamFixtureTeamPair(match){
 }
 function mamFixtureProviderKeys(match){
 	const providers=new Set(Array.isArray(match?._mamSourceProviders)?match._mamSourceProviders.map(String):[]);
-	const source=String(match?.mamSource||"").toUpperCase();
+	const source=String(match?.mamSource||match?._source||match?.source||"").toUpperCase();
 	const id=String(match?.fixture?.id??match?.id??"").toLowerCase();
 	const sourceAliases={"API":"API_FOOTBALL","API-FOOTBALL":"API_FOOTBALL","FOOTBALL-DATA":"FOOTBALL_DATA"};
 	if(source)providers.add(sourceAliases[source]||source);
@@ -3856,6 +3882,7 @@ function mamFixtureProviderKeys(match){
 	else if(id.startsWith("sportscore-"))providers.add("SPORTSCORE");
 	else if(id.startsWith("football-data-"))providers.add("FOOTBALL_DATA");
 	else if(id.startsWith("apif-"))providers.add("API_FOOTBALL");
+	else if(id.startsWith("tff-"))providers.add("TFF");
 	else if(id)providers.add("OTHER");
 	return [...providers];
 }
@@ -3879,11 +3906,13 @@ function mamFixtureCompetitionKey(match){
  const rawId=String(league.id??match?.leagueId??"");
  const registry=typeof ESPN_LEAGUES==="undefined"?{}:ESPN_LEAGUES;
  const mapped=registry[rawId]||Object.entries(registry).find(([,value])=>value?.slug===rawId)?.[1];
- const id=mamCanonicalFixtureLeagueId(rawId);
- return {id,name,canonical:Boolean(mapped)};
+ const activeId=globalThis.MAMActiveLeagueScope?.leagueIdFor(match);
+ const id=activeId||mamCanonicalFixtureLeagueId(rawId);
+ return {id,name,canonical:Boolean(activeId||mapped),activeId};
 }
 function mamFixtureCompetitionCompatible(a,b){
 	const left=mamFixtureCompetitionKey(a),right=mamFixtureCompetitionKey(b);
+	if(left.activeId&&right.activeId)return left.activeId===right.activeId;
 	const providersA=mamFixtureProviderKeys(a).filter(provider=>provider!=="OTHER");
 	const providersB=mamFixtureProviderKeys(b).filter(provider=>provider!=="OTHER");
 	const sameProvider=providersA.some(provider=>providersB.includes(provider));
@@ -3908,9 +3937,13 @@ function mamFindSameFixtureIndex(rows,target){
 	return candidates.length===1?candidates[0]:-1;
 }
 function mamSameRealMatch(a,b){
+ if(!mamFixtureCompetitionCompatible(a,b))return false;
+ const providerIdsA=mamFixtureProviderIds(a),providerIdsB=mamFixtureProviderIds(b);
+ const stableProviders=["ESPN","API_FOOTBALL","FOOTBALL_DATA","SPORTSCORE"];
+ if(stableProviders.some(provider=>providerIdsA[provider]&&providerIdsA[provider]===providerIdsB[provider]))return true;
  const homeA=mamCanonicalHistoryTeamKey(a?.teams?.home?.name),awayA=mamCanonicalHistoryTeamKey(a?.teams?.away?.name);
  const homeB=mamCanonicalHistoryTeamKey(b?.teams?.home?.name),awayB=mamCanonicalHistoryTeamKey(b?.teams?.away?.name);
- if(!homeA||!awayA||homeA!==homeB||awayA!==awayB||!mamFixtureCompetitionCompatible(a,b))return false;
+ if(!homeA||!awayA||homeA!==homeB||awayA!==awayB)return false;
  const dayOf=row=>(typeof mamIstanbulDay==="function"?mamIstanbulDay(row?.fixture?.date):"")||String(row?.fixture?.date||"").slice(0,10);
  const dayA=dayOf(a),dayB=dayOf(b);if(!/^\d{4}-\d{2}-\d{2}$/.test(dayA)||dayA!==dayB)return false;
  const phase=row=>[row?.league?.season,row?.league?.round,row?.fixture?.round,row?.round,row?.leg,row?.fixture?.leg].map(value=>String(value??"").trim().toLowerCase()).filter(Boolean);
@@ -3919,8 +3952,7 @@ function mamSameRealMatch(a,b){
 	const providersA=mamFixtureProviderKeys(a),providersB=mamFixtureProviderKeys(b);
 	const idOf=row=>String(row?.fixture?.id??row?.id??"").trim();
 	const idA=idOf(a),idB=idOf(b);
-	const sharedProviders=providersA.filter(provider=>provider!=="OTHER"&&providersB.includes(provider));
-	const providerIdsA=mamFixtureProviderIds(a),providerIdsB=mamFixtureProviderIds(b);
+	const sharedProviders=providersA.filter(provider=>provider!=="OTHER"&&provider!=="TFF"&&providersB.includes(provider));
 	if(sharedProviders.some(provider=>providerIdsA[provider]&&providerIdsB[provider]&&providerIdsA[provider]!==providerIdsB[provider]))return false;
 	if(idA&&idB&&sharedProviders.length&&idA!==idB&&!sharedProviders.some(provider=>providerIdsA[provider]&&providerIdsB[provider]))return false;
 	return true;
@@ -10159,7 +10191,13 @@ if("serviceWorker" in navigator){
  });
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
 }
+const mamOfflineSavedRecords=$("mamOfflineSavedRecords");
+mamOfflineSavedRecords.hidden=navigator.onLine!==false;
+mamOfflineSavedRecords.addEventListener("click",()=>{
+ try{sessionStorage.setItem("mam_open_saved_records","1");}catch(_){}
+});
 window.addEventListener("offline",()=>{
+ mamOfflineSavedRecords.hidden=false;
  if(mamScreenMode!=="live")return;
  if(mamActiveMatch)closeMamMatchDetail();
  // Never erase loaded Today, Upcoming or Finished fixtures on a network change.
@@ -10167,6 +10205,7 @@ window.addEventListener("offline",()=>{
  $("status").textContent="Çevrimdışısınız. Güncel canlı skorlar gösterilemiyor.";
 });
 window.addEventListener("online",()=>{
+ mamOfflineSavedRecords.hidden=true;
  refreshOpenLiveScore();
  refreshOpenLiveStats();
  if(!allMatches.length&&["home","today","upcoming","finished"].includes(mamScreenMode))void loadMatches();

@@ -2,27 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import {readFileSync} from "node:fs";
+import activeLeagueScope from "../active-league-scope.js";
 import MAMTeamIdentity from "../team-identity-registry.js";
 
 const source=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const realLeagueSamples=JSON.parse(readFileSync(new URL("./fixtures/wp0-real-league-samples.json",import.meta.url),"utf8"));
 const leagueMapStart=source.indexOf("const ESPN_LEAGUES={");
 const leagueMapEnd=source.indexOf("};",leagueMapStart)+2;
-const identityStart=source.indexOf("const mamFixtureTeamKeyBase=");
-const identityEnd=source.indexOf("function mamFixturePair(",identityStart);
 const start=source.indexOf("const MAM_UEFA_TEAM_GROUPS=");
 const end=source.indexOf("// D1 kalıcı maç arşivi",start);
-const compStart=source.indexOf("function mamCanonicalFixtureLeagueId(");
-const compEnd=source.indexOf("function mamMergeFixtureSources(",compStart);
-const matchStart=source.indexOf("function mamFixtureProviderKeys(");
-const matchEnd=source.indexOf("function mamSameLiveProviderFixture(",matchStart);
-const api=vm.runInNewContext(`${source.slice(leagueMapStart,leagueMapEnd)}\n${source.slice(identityStart,identityEnd)}\n${source.slice(compStart,compEnd)}\n${source.slice(matchStart,matchEnd)}\n${source.slice(start,end)};({mamFixtureTeamKey,mamCanonicalHistoryTeamKey,mamHistoricalIdentity,mamSameRealMatch,mamDeduplicateHistoricalMatches,mamHistoryCompetitionAllowed})`,{
+const fixtureStart=source.indexOf("const mamFixtureTeamKeyBase=");
+const fixtureEnd=source.indexOf("let mamFixtureLoadQueued=",fixtureStart);
+const api=vm.runInNewContext(`${source.slice(leagueMapStart,leagueMapEnd)}
+${source.slice(fixtureStart,fixtureEnd)}
+${source.slice(start,end)};({mamFixtureTeamKey,mamSameRealMatch,mamCanonicalHistoryTeamKey,mamHistoricalIdentity,mamDeduplicateHistoricalMatches,mamHistoryCompetitionAllowed})`,{
   MAMTeamIdentity,
-  mamFixtureInstant:value=>Date.parse(value), mamIstanbulDay:value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(d):"";},
-  MAMActiveLeagueScope:{leagueIdFor:match=>{
-    const id=String(match?.league?.id||match?.leagueId||"").trim();if(id)return id;
-    const name=String(match?.league?.name||"");return /Europa League/i.test(name)?"3":/Champions League/i.test(name)?"2":/Süper Lig/i.test(name)?"203":"";
-  }}
+  MAMActiveLeagueScope:activeLeagueScope,
+  mamIstanbulDay:value=>String(value||"").slice(0,10)
 });
 const statsStart=source.indexOf("function mamParseEspnTeamStatistics");
 const statsEnd=source.indexOf("const mamStatsInflight",statsStart);
