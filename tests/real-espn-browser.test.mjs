@@ -173,6 +173,8 @@ test("Public ESPN responses render through the iPhone fixture screens in Chromiu
         modeViaHomeShortcut=true;
         const homeAction=page.locator(`#mamHomeShortcuts [data-mam-action="${mode}"]`);
         assert.equal(await homeAction.isVisible(),true,`${mode} mode must be reachable from the visible Home shortcut`);
+        await homeAction.evaluate(element=>element.scrollIntoView({block:"center",inline:"center",behavior:"instant"}));
+        await waitForScrollSettled(page);
         const homePoint=await page.evaluate(mode=>{
          const element=document.querySelector(`#mamHomeShortcuts [data-mam-action="${mode}"]`),rect=element.getBoundingClientRect();
          const x=rect.left+rect.width/2,y=rect.top+rect.height/2,hit=document.elementFromPoint(x,y);
@@ -190,6 +192,8 @@ test("Public ESPN responses render through the iPhone fixture screens in Chromiu
        if(!modeViaHomeShortcut){
         await modeTab.waitFor({state:"visible"});
         assert.equal(await modeTab.isEnabled(),true,`${mode} tab must be enabled`);
+        await modeTab.evaluate(element=>element.scrollIntoView({block:"center",inline:"center",behavior:"instant"}));
+        await waitForScrollSettled(page);
         const point=await page.evaluate(mode=>{
          const element=document.querySelector(`#mamMatchTabs [data-match-mode="${mode}"]`),rect=element.getBoundingClientRect();
          const x=rect.left+rect.width/2,y=rect.top+rect.height/2,hit=document.elementFromPoint(x,y);
