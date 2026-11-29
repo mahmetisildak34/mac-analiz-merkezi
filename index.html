@@ -10191,11 +10191,6 @@ if("serviceWorker" in navigator){
  });
  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
 }
-const mamOfflineSavedRecords=$("mamOfflineSavedRecords");
-mamOfflineSavedRecords.hidden=navigator.onLine!==false;
-mamOfflineSavedRecords.addEventListener("click",()=>{
- try{sessionStorage.setItem("mam_open_saved_records","1");}catch(_){}
-});
 window.addEventListener("offline",()=>{
  mamOfflineSavedRecords.hidden=false;
  if(mamScreenMode!=="live")return;
@@ -10210,6 +10205,11 @@ window.addEventListener("online",()=>{
  refreshOpenLiveStats();
  if(!allMatches.length&&["home","today","upcoming","finished"].includes(mamScreenMode))void loadMatches();
  else void refreshVisibleFixtureLists();
+});
+const mamOfflineSavedRecords=$("mamOfflineSavedRecords");
+mamOfflineSavedRecords.hidden=navigator.onLine!==false;
+mamOfflineSavedRecords.addEventListener("click",()=>{
+ try{sessionStorage.setItem("mam_open_saved_records","1");}catch(_){}
 });
 </script>
 <script id="mamReferenceDateNavLogic">
