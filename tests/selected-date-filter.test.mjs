@@ -4,6 +4,7 @@ import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const activeScopeSource=readFileSync(new URL('../active-league-scope.js',import.meta.url),'utf8');
 const renderStart=html.indexOf('function renderMatches(){');
 const filterStart=html.indexOf(' const league=$("league").value;',renderStart);
 const filterEnd=html.indexOf(' // Today\'s scoreboard order',filterStart);
@@ -32,6 +33,7 @@ const rows=[
  fixture('nov23-future','2026-11-23T20:00:00Z','NS'),
  fixture('nov23-postponed','2026-11-23T19:00:00Z','PST'),
  fixture('nov24-future','2026-11-24T18:00:00Z','NS'),
+ fixture('nov23-inactive-league','2026-11-23T17:00:00Z','FT','144'),
  fixture('nov23-other-league','2026-11-23T17:00:00Z','FT','204')
 ];
 
@@ -45,13 +47,15 @@ function filterMatches({mode='today',selectedDate='2026-11-23',matches=rows,now=
   if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},querySelectorAll:()=>[]});
   return elements.get(id);
  };
- return runInNewContext(`(()=>{${filterBlock}\nreturn list;})()`,{
+ const result=runInNewContext(`${activeScopeSource}\n(()=>{${filterBlock}\nreturn list;})()`,{
+  window:{},
   allMatches:matches,mamScreenMode:mode,mamTodayFilter:todayFilter,Date:FixedDate,
   mamIstanbulDateString:helpers.mamIstanbulDateString,mamOffsetFixtureDate:helpers.mamOffsetFixtureDate,
   mamCanonicalMatchStatus:helpers.mamCanonicalMatchStatus,mamFixtureInstant:helpers.mamFixtureInstant,
   mamIstanbulDay:helpers.mamIstanbulDay,mamIsFutureUnplayed:helpers.mamIsFutureUnplayed,
   navigator:{onLine:online},$:get
  });
+ return Array.from(result);
 }
 
 test('finished view excludes Nov 22, 21, 8 and 7 when Nov 23 is selected',()=>{
@@ -72,10 +76,17 @@ test('today filters status within the selected Istanbul day, including extra tim
  assert.deepEqual(filterMatches({mode:'today',todayFilter:'upcoming'}).map(row=>row.fixture.id),['nov23-future']);
 });
 
-test('live view is restricted to live fixtures on the selected Istanbul date and respects offline state',()=>{
- assert.deepEqual(filterMatches({mode:'live'}).map(row=>row.fixture.id),['nov23-live','nov23-extra']);
- assert.deepEqual(filterMatches({mode:'live',selectedDate:'2026-11-22'}),[]);
- assert.deepEqual(filterMatches({mode:'live',online:false}),[]);
+test('live view keeps an in-progress fixture across Istanbul midnight and respects offline state',()=>{
+ const before=Date.parse('2026-11-23T20:59:59Z');
+ const midnight=Date.parse('2026-11-23T21:00:00Z');
+ const matches=[
+  fixture('still-live','2026-11-23T20:00:00Z','2H'),
+  fixture('already-finished','2026-11-23T18:00:00Z','FT')
+ ];
+ for(const [now,selectedDate] of [[before,'2026-11-23'],[midnight,'2026-11-24']]){
+  assert.deepEqual(filterMatches({mode:'live',matches,now,selectedDate}).map(row=>row.fixture.id),['still-live']);
+ }
+ assert.deepEqual(filterMatches({mode:'live',matches,now:midnight,online:false}),[]);
 });
 
 test('upcoming view includes only unstarted fixtures on the selected date and excludes postponed events',()=>{
@@ -93,4 +104,34 @@ test('Istanbul midnight assigns adjacent UTC kickoffs to different selected date
 test('league selection remains effective in finished and live views',()=>{
  assert.deepEqual(filterMatches({mode:'finished',league:'203'}).map(row=>row.fixture.id),['nov23-final']);
  assert.deepEqual(filterMatches({mode:'live',league:'204'}),[]);
+});
+
+
+test('the open Today view advances at Istanbul midnight and requests the new date once',async()=>{
+ let now=Date.parse('2026-11-23T20:59:59Z');
+ const FixedDate=class extends Date{
+  constructor(value=now){super(value);}
+  static now(){return now;}
+ };
+ const inputEvents=[],loadedDates=[],scoreRefreshes=[];
+ const dateInput={value:'2026-11-23',dispatchEvent:event=>inputEvents.push(event.type)};
+ const refresh=runInNewContext([
+  sourceFunction('mamIstanbulDateString'),
+  'let mamLastIstanbulFixtureDay=mamIstanbulDateString();',
+  'async '+sourceFunction('refreshVisibleFixtureLists'),
+  'refreshVisibleFixtureLists'
+ ].join('\n'),{
+  Date:FixedDate,Intl,Event,window:{},document:{hidden:false},navigator:{onLine:true},
+  mamScreenMode:'today',$:()=>dateInput,
+  loadMatches:()=>loadedDates.push(dateInput.value),
+  refreshTodayScores:()=>scoreRefreshes.push(dateInput.value)
+ });
+ await refresh();
+ now+=1000;
+ await refresh();
+ await refresh();
+ assert.equal(dateInput.value,'2026-11-24');
+ assert.deepEqual(inputEvents,['input']);
+ assert.deepEqual(loadedDates,['2026-11-24']);
+ assert.deepEqual(scoreRefreshes,['2026-11-23','2026-11-24']);
 });
