@@ -454,7 +454,7 @@ test("source kickoffs keep the Istanbul date, respect European DST and reject am
 test("duplicate source rows preserve fixture identity and protect a verified final score",()=>{
  const groupsStart=html.indexOf("const MAM_UEFA_TEAM_GROUPS="),groupsEnd=html.indexOf(";",groupsStart)+1;
  const helpers=html.slice(groupsStart,groupsEnd)+"\n"+html.slice(html.indexOf("const mamFixtureTeamKeyBase="),html.indexOf("let mamFixtureLoadQueued="));
- const methods=["mamFixtureInstant","mamCanonicalMatchStatus","mamHasCompletedScore"];
+ const methods=["mamFixtureInstant","mamCanonicalHistoryTeamKey","mamCanonicalMatchStatus","mamHasCompletedScore"];
  const js=methods.map(name=>html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]).join("\n");
  const merge=require("node:vm").runInNewContext(helpers+"\n"+js+";mamMergeFixtureRows");
  const fixture=(id,date,short,home,away,league="203")=>({fixture:{id,date,status:{short}},league:{id:league},
@@ -495,4 +495,53 @@ test("fallback sources reject malformed live feeds and do not invent a kickoff o
  assert.equal(parsed.length,1,"incomplete time-only and date-only event rows are rejected");
  assert.equal(parsed[0].fixture.date,"2026-11-23T17:00:00Z","explicit UTC provider field is normalized without guessing a local timezone");
  assert.equal(parsed[0].fixture.timeUnknown,false);
+});
+
+test("ESPN passing counts and percentage keep separate report units",()=>{
+ const parts=["mamPassMetric","mamPassDisplay","mamParseEspnTeamStatistics"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {parse,metric,show}=require("node:vm").runInNewContext(parts.join("\n")+
+  "\n({parse:mamParseEspnTeamStatistics,metric:mamPassMetric,show:mamPassDisplay})");
+ const result=parse({statistics:[
+  {name:"accuratePasses",displayValue:"167"},{name:"totalPasses",displayValue:"218"},
+  {name:"passPct",displayValue:"0.8"},{name:"keyPasses",displayValue:"3"}
+ ]});
+ assert.deepEqual({...result},{accuratePasses:167,totalPasses:218,passAccuracy:80});
+ assert.equal(show(metric("passPct","0.7","ESPN")),"70%");
+ assert.equal(show(metric("Passes %","1%","API-Football")),"1%");
+ assert.equal(metric("passes","0.8","ESPN"),null);
+});
+
+test("live model requires both complete stat inputs and respects extra time",()=>{
+ const parts=["mamLiveModelNumber","mamLiveModelTime","mamHasLiveModelStatistics"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {number,time,has}=require("node:vm").runInNewContext(parts.join("\n")+
+  "\n({number:mamLiveModelNumber,time:mamLiveModelTime,has:mamHasLiveModelStatistics})");
+ const full={sot:0,shots:2,possession:47,corners:0,redCards:0};
+ assert.equal(number(null),null);
+ assert.equal(number("—"),null);
+ assert.equal(number(0),0);
+ assert.equal(has(full),true);
+ assert.equal(has({...full,redCards:null}),false);
+ assert.equal(has({...full,sot:3}),false);
+ assert.equal(time(85,"2H"),5);
+ assert.equal(time(95,"ET"),25);
+ assert.equal(time(105,"BT"),15);
+ assert.equal(time(92,"2H"),null);
+ assert.equal(time(120,"ET"),null);
+});
+
+test("prematch statistics preserve verified zero and exclude missing or impossible scores",()=>{
+ const parts=["mamHistoricalCount","teamStats","optionalMetric"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {teamStats,optionalMetric}=require("node:vm").runInNewContext(parts.join("\n")+"\n({teamStats,optionalMetric})");
+ const make=(half,corners)=>({
+  teams:{home:{id:1},away:{id:2}},goals:{home:1,away:0},score:{halftime:{home:half,away:0}},
+  statistics:[{team:{id:1},statistics:[{type:"corners",value:corners}]}]
+ });
+ const rows=[make(0,0),make(-1,-1),make("",undefined),make(2,1.5)];
+ assert.equal(teamStats(rows,1,"home").count,4);
+ assert.equal(teamStats(rows,1,"home").halfCount,1);
+ assert.deepEqual({...optionalMetric(rows,1,"corners","home")},{count:1,average:0});
+ assert.equal(teamStats([{...rows[0],goals:{home:"",away:0}}],1,"home").count,0);
 });
