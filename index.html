@@ -8209,6 +8209,12 @@ async function getTeamFixtures(teamId, matchDate, teamName, leagueId, sourceFixt
   return result;
 }
 /* TAKIM İSTATİSTİKLERİ */
+function mamHistoricalCount(value){
+ if(typeof value!=="number"&&!(typeof value==="string"&&/^\d+$/.test(value.trim())))return null;
+ const count=Number(value);
+ return Number.isSafeInteger(count)&&count>=0?count:null;
+}
+
 function teamStats(matches, teamId, venue){
  const valid = (Array.isArray(matches) ? matches : []).filter(m => {
   const homeId = Number(m.teams?.home?.id);
@@ -8218,9 +8224,7 @@ function teamStats(matches, teamId, venue){
   if(!isHome && !isAway) return false;
   if(venue === "home" && !isHome) return false;
   if(venue === "away" && !isAway) return false;
-  return Number.isFinite(Number(m.goals?.home)) &&
-         Number.isFinite(Number(m.goals?.away)) &&
-         m.goals?.home !== null && m.goals?.away !== null;
+  return mamHistoricalCount(m.goals?.home)!==null&&mamHistoricalCount(m.goals?.away)!==null;
  });
 
  let gf=0, ga=0, firstGF=0, firstGA=0, secondGF=0, secondGA=0;
@@ -8238,10 +8242,9 @@ function teamStats(matches, teamId, venue){
   if(scored+conceded>=3)over25++;
 
   const ht = m.score?.halftime;
-  const htHome = ht?.home;
-  const htAway = ht?.away;
-  if(htHome !== null && htHome !== undefined && htAway !== null && htAway !== undefined &&
-     Number.isFinite(Number(htHome)) && Number.isFinite(Number(htAway))){
+  const htHome = mamHistoricalCount(ht?.home);
+  const htAway = mamHistoricalCount(ht?.away);
+  if(htHome!==null&&htAway!==null){
    const ownHalf = Number(isHome ? htHome : htAway);
    const oppHalf = Number(isHome ? htAway : htHome);
    const ownSecond = scored - ownHalf;
@@ -8301,9 +8304,8 @@ function optionalMetric(matches, teamId, metric, venue){
   const nested = m.statistics?.[side];
   if(nested && typeof nested === "object"){
    for(const key of wanted){
-    if(nested[key] !== undefined && nested[key] !== null && nested[key] !== ""){
-     value = Number(nested[key]); break;
-    }
+    value = mamHistoricalCount(nested[key]);
+    if(value!==null)break;
    }
   }
 
@@ -8311,9 +8313,8 @@ function optionalMetric(matches, teamId, metric, venue){
    const teamStatsRow = m.statistics.find(x => Number(x.team?.id) === Number(teamId));
    for(const stat of (teamStatsRow?.statistics || [])){
     if(wanted.some(key => String(stat.type).toLowerCase() === key.toLowerCase())){
-     const parsed = Number(String(stat.value ?? "").replace("%",""));
-     if(stat.value !== null && stat.value !== "" && Number.isFinite(parsed)) value = parsed;
-     break;
+     value = mamHistoricalCount(stat.value);
+     if(value!==null)break;
     }
    }
   }
@@ -8321,21 +8322,20 @@ function optionalMetric(matches, teamId, metric, venue){
   if(metric==="shots"&&value===null&&nested&&typeof nested==="object"){
    const totalCandidates=["totalShots","total_shots","total shots","shotsTotal","shots_total","totalShotsTaken"];
    for(const key of totalCandidates){
-    const raw=nested[key];
-    if(raw!==undefined&&raw!==null&&raw!==""&&Number.isFinite(Number(raw))){value=Number(raw);break;}
+    value=mamHistoricalCount(nested[key]);
+    if(value!==null)break;
    }
   }
   if(metric==="shots"&&value!==null){
-   let sot=Number(nested?.shotsOnTarget??nested?.shotsOnGoal??NaN);
-   if(!Number.isFinite(sot)&&Array.isArray(m.statistics)){
+   let sot=mamHistoricalCount(nested?.shotsOnTarget??nested?.shotsOnGoal);
+   if(sot===null&&Array.isArray(m.statistics)){
     const row=m.statistics.find(x=>Number(x.team?.id)===Number(teamId));
     const stat=row?.statistics?.find(x=>/shots on goal|shots on target/i.test(String(x.type||"")));
-    const parsed=Number(String(stat?.value??"").replace(/[% ,]/g,""));
-    if(stat?.value!==null&&stat?.value!==undefined&&stat?.value!==""&&Number.isFinite(parsed))sot=parsed;
+    sot=mamHistoricalCount(stat?.value);
    }
-   if(Number.isFinite(sot)&&value<sot)value=null;
+   if(sot!==null&&value<sot)value=null;
   }
-  if(value !== null && Number.isFinite(value)) values.push(value);
+  if(value!==null)values.push(value);
  }
 
  return {

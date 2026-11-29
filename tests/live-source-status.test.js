@@ -530,3 +530,18 @@ test("live model requires both complete stat inputs and respects extra time",()=
  assert.equal(time(92,"2H"),null);
  assert.equal(time(120,"ET"),null);
 });
+
+test("prematch statistics preserve verified zero and exclude missing or impossible scores",()=>{
+ const parts=["mamHistoricalCount","teamStats","optionalMetric"].map(name=>
+  html.match(new RegExp("function "+name+"\\([\\s\\S]*?\\n\\}"))[0]);
+ const {teamStats,optionalMetric}=require("node:vm").runInNewContext(parts.join("\n")+"\n({teamStats,optionalMetric})");
+ const make=(half,corners)=>({
+  teams:{home:{id:1},away:{id:2}},goals:{home:1,away:0},score:{halftime:{home:half,away:0}},
+  statistics:[{team:{id:1},statistics:[{type:"corners",value:corners}]}]
+ });
+ const rows=[make(0,0),make(-1,-1),make("",undefined),make(2,1.5)];
+ assert.equal(teamStats(rows,1,"home").count,4);
+ assert.equal(teamStats(rows,1,"home").halfCount,1);
+ assert.deepEqual({...optionalMetric(rows,1,"corners","home")},{count:1,average:0});
+ assert.equal(teamStats([{...rows[0],goals:{home:"",away:0}}],1,"home").count,0);
+});
