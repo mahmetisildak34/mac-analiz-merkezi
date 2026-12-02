@@ -496,3 +496,22 @@ test("fallback sources reject malformed live feeds and do not invent a kickoff o
  assert.equal(parsed[0].fixture.date,"2026-11-23T17:00:00Z","explicit UTC provider field is normalized without guessing a local timezone");
  assert.equal(parsed[0].fixture.timeUnknown,false);
 });
+
+test("live predictions require both teams' measured shots and preserve reported zero",async()=>{
+ const source=html.slice(html.indexOf("async function analyzeLiveMatch"),html.indexOf("/* ANALİZ */",html.indexOf("async function analyzeLiveMatch")));
+ for(const provider of ["espn","api","sportscore"]){
+  for(const [shots,onTarget,eligible] of [[null,null,false],[" ",0,false],[2,undefined,false],["—",0,false],[1,2,false],[0,0,true],[5,2,true]]){
+   const stats=(total,target)=>[{name:"totalShots",type:"Total Shots",value:total},{name:"shotsOnTarget",type:"Shots on Target",value:target}];
+   const home=stats(3,1),away=stats(shots,onTarget);
+   const panel={};
+   const button={dataset:{liveSource:provider,liveLeague:"eng.1",liveId:"123",liveMinute:"38",liveHomeScore:"0",liveAwayScore:"0"},closest:()=>({querySelector:()=>panel})};
+   const context={qs:()=>"",esc:String,mamLiveClockNumber:Number,
+    api:async()=>({boxscore:{teams:[{homeAway:"home",statistics:home},{homeAway:"away",statistics:away}]},response:[{statistics:home},{statistics:away}]}),
+    mamSportScoreLiveStats:async()=>({rows:[["Toplam şut",3,shots],["İsabetli şut",1,onTarget]]})
+   };
+   await require("node:vm").runInNewContext(source+";analyzeLiveMatch",context)(button);
+   assert.equal(panel.innerHTML.includes("Maç sonu sonucu"),eligible,provider+" "+shots+"/"+onTarget);
+   if(!eligible){assert.match(panel.innerHTML,/iki takımın/);assert.doesNotMatch(panel.innerHTML,/%/);}
+  }
+ }
+});
