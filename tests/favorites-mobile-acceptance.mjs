@@ -25,7 +25,7 @@ for (const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]) {
     assert.match((await results.first().innerText()).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),/besiktas/,name+' team search');
     assert.equal(await page.locator('#mamTeamSearchResults [aria-pressed]').count(),0,name+' search must not favorite teams');
     await page.locator('#mamTeamSearchInput').fill('Süper Lig');
-    await results.first().waitFor({state:'visible'});
+    await results.filter({hasText:'Trabzonspor'}).first().waitFor({state:'visible'});
     assert.equal(await page.locator('#mamTeamSearchResults [data-search-league]').count(),0,name+' no league result rows');
     assert.ok(await results.count()>0,name+' league filters teams');
     await page.locator('#mamTeamSearchInput').fill('Beşiktaş');
@@ -54,6 +54,18 @@ for (const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]) {
     if(await page.locator('#mamFavoritePanel [data-mam-remove-team]').count()){
       await page.locator('#mamFavoritePanel [data-mam-remove-team]').first().click();
     }
+    // Exercise the provider spelling that replaces the local Beşiktaş fallback.
+    await page.evaluate(() => {
+      localStorage.setItem('mam_search_espn_teams_v1', JSON.stringify({
+        savedAt:Date.now(), teams:[{id:'espn:tur.1:1895',name:'Besiktas',league:'Süper Lig',country:'Türkiye'}]
+      }));
+    });
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('#mamSearchToggle').click();
+    await page.locator('#mamTeamSearchInput').fill('Besiktas');
+    const cachedTeam=page.locator('[data-search-team="espn:tur.1:1895"] strong');
+    await cachedTeam.waitFor({state:'visible'});
+    assert.equal(await cachedTeam.innerText(),'Beşiktaş',name+' localized provider name');
     const hub=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'tr-TR'});
     await hub.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await hub.goto(new URL('./mobile/product-hub.html',url).href,{waitUntil:'domcontentloaded',timeout:30000});
